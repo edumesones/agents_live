@@ -623,9 +623,11 @@ def get_current_inventory() -> str:
 
 def reset_inventory():
     """Reset inventory and clear all sessions"""
+    import sys
     import subprocess
-    subprocess.run(["/d/gestoria_agentes/.venv/Scripts/python.exe", "create_inventory.py"],
-                   cwd="D:/agents_live", capture_output=True)
+    import os
+    script_path = os.path.join(os.path.dirname(__file__), "create_inventory.py")
+    subprocess.run([sys.executable, script_path], capture_output=True)
     inventory.reload_inventory()
     sessions.clear_all_sessions()
     return "Inventory and customer sessions reset"
