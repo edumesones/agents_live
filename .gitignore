@@ -1,0 +1,33 @@
+# Environment
+.env
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Gradio
+.gradio/
+
+# Claude
+.claude/
+
+# Data (regenerated)
+inventory.xlsx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local docs
+PYTHON_ENV.md
