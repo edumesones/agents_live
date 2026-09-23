@@ -1,7 +1,16 @@
-# Environment
+# Secrets — never commit these
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Virtualenvs
 .venv/
 venv/
+env/
 
 # Python
 __pycache__/
@@ -9,25 +18,33 @@ __pycache__/
 *$py.class
 *.so
 .Python
+build/
+dist/
+*.egg-info/
 
-# IDE
+# IDE / tooling
 .idea/
 .vscode/
 *.swp
 *.swo
+.claude/
 
 # Gradio
 .gradio/
+flagged/
 
-# Claude
-.claude/
-
-# Data (regenerated)
+# Generated runtime state
 inventory.xlsx
+sessions.json
+rate_limits.json
+*.log
+
+# Build artifacts
+*.zip
+
+# Local-only notes
+PYTHON_ENV.md
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Local docs
-PYTHON_ENV.md
