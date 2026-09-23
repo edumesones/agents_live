@@ -3,14 +3,15 @@ Inventory Management Agent System using LangGraph
 Handles concurrent customer requests with stock management
 """
 
+import json
 import os
 import threading
 import time
 from datetime import datetime
 from collections import defaultdict
+from pathlib import Path
 import pandas as pd
-from typing import TypedDict, Annotated, List, Dict, Any
-from operator import add
+from typing import TypedDict, List, Dict, Any
 
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
@@ -18,8 +19,16 @@ from langgraph.graph import StateGraph, END, START
 from langgraph.checkpoint.memory import MemorySaver
 from dotenv import load_dotenv
 
-# Load from local .env
-load_dotenv("D:/agents_live/.env")
+from create_inventory import create_inventory
+
+# Anchor every path to this file, not to the current working directory,
+# so the app behaves the same however it is launched.
+BASE_DIR = Path(__file__).resolve().parent
+INVENTORY_FILE = BASE_DIR / "inventory.xlsx"
+
+load_dotenv(BASE_DIR / ".env")
+
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
 # Thread-safe inventory manager
 class InventoryManager:
@@ -42,9 +51,16 @@ class InventoryManager:
         self._initialized = True
 
     def reload_inventory(self):
-        """Reload inventory from xlsx file"""
+        """Reload inventory from the xlsx file, seeding it if it is missing.
+
+        The spreadsheet is generated data, not source, so it is not in the
+        repository. Seeding it here means a fresh clone starts instead of
+        failing on a missing file.
+        """
         with self._data_lock:
-            self.df = pd.read_excel("inventory.xlsx")
+            if not INVENTORY_FILE.exists():
+                create_inventory(INVENTORY_FILE)
+            self.df = pd.read_excel(INVENTORY_FILE)
 
     def get_inventory(self) -> pd.DataFrame:
         """Get current inventory state"""
@@ -159,7 +175,7 @@ class InventoryManager:
             new_qty = max(0, current_qty - quantity_sold)
             self.df.loc[idx[0], 'quantity'] = new_qty
             # Save to file
-            self.df.to_excel("inventory.xlsx", index=False)
+            self.df.to_excel(INVENTORY_FILE, index=False)
             return True
 
 
@@ -299,7 +315,7 @@ class OrderState(TypedDict):
 
 
 # Initialize LLM, Inventory, Sessions, and Rate Limiter
-llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+llm = ChatOpenAI(model=OPENAI_MODEL, temperature=0)
 inventory = InventoryManager()
 sessions = CustomerSessionManager()
 rate_limiter = RateLimiter()
@@ -321,17 +337,22 @@ def parse_request(state: OrderState) -> OrderState:
 
     response = llm.invoke(messages)
 
+    # The model is asked for JSON, but it is never trusted to return it.
+    # Anything that does not survive parsing and shape-checking becomes an
+    # empty item list, which the router turns into a clarification request.
     try:
-        import json
-        # Clean response and parse JSON
         content = response.content.strip()
         if content.startswith("```"):
             content = content.split("```")[1]
             if content.startswith("json"):
                 content = content[4:]
         parsed = json.loads(content)
-    except:
+    except (json.JSONDecodeError, IndexError, AttributeError, TypeError):
         parsed = []
+
+    if not isinstance(parsed, list):
+        parsed = []
+    parsed = [item for item in parsed if isinstance(item, dict) and item.get("product")]
 
     return {
         **state,
@@ -388,7 +409,15 @@ def check_inventory(state: OrderState) -> OrderState:
 
 
 def should_process_order(state: OrderState) -> str:
-    """Route based on stock availability"""
+    """Route based on stock availability.
+
+    An empty stock_results means nothing could be parsed out of the request.
+    `all([])` is True, so without this guard a failed parse would fall through
+    to process_order and confirm an empty order.
+    """
+    if not state["stock_results"]:
+        return "suggest_alternatives"
+
     all_available = all(
         r.get("status") == "available"
         for r in state["stock_results"]
@@ -453,6 +482,18 @@ def suggest_alternatives(state: OrderState) -> OrderState:
     """Suggest alternative products when stock is unavailable"""
 
     customer_id = state["customer_id"]
+
+    if not state["stock_results"]:
+        return {
+            **state,
+            "response": (
+                f"❓ Sorry {customer_id}, I could not identify any product in "
+                "that request.\n\nTry naming the products and quantities, "
+                'e.g. "2 Coca-Cola and 1 Greek Yogurt".'
+            ),
+            "order_complete": False,
+        }
+
     order_details = []
     total = 0
     status_lines = []
@@ -623,11 +664,7 @@ def get_current_inventory() -> str:
 
 def reset_inventory():
     """Reset inventory and clear all sessions"""
-    import sys
-    import subprocess
-    import os
-    script_path = os.path.join(os.path.dirname(__file__), "create_inventory.py")
-    subprocess.run([sys.executable, script_path], capture_output=True)
+    create_inventory(INVENTORY_FILE)
     inventory.reload_inventory()
     sessions.clear_all_sessions()
     return "Inventory and customer sessions reset"
