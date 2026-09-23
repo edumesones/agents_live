@@ -3,8 +3,12 @@ Gradio UI for Inventory Agent System
 Supports concurrent customers with real-time inventory updates
 """
 
-import gradio as gr
+import os
 import uuid
+from pathlib import Path
+
+import gradio as gr
+
 from inventory_agent import (
     process_customer_order,
     get_current_inventory,
@@ -12,6 +16,8 @@ from inventory_agent import (
     get_customer_history,
     rate_limiter
 )
+
+BASE_DIR = Path(__file__).resolve().parent
 
 def handle_order(customer_name: str, request: str) -> tuple:
     """Process customer order and return response with updated inventory"""
@@ -100,7 +106,7 @@ with gr.Blocks(title="Inventory Agent System") as demo:
     # Graph visualization section
     gr.Markdown("---")
     gr.Markdown("## 🔀 LangGraph Agent Flow")
-    gr.Image(value="graph.png", label="Agent Graph", show_label=False)
+    gr.Image(value=str(BASE_DIR / "graph.png"), label="Agent Graph", show_label=False)
 
     # Example orders
     gr.Markdown("---")
@@ -140,6 +146,12 @@ with gr.Blocks(title="Inventory Agent System") as demo:
     )
 
 if __name__ == "__main__":
+    # Local-only by default. A Gradio share link is a public tunnel to a
+    # process that spends API credits and mutates the inventory file, so it
+    # has to be asked for explicitly: GRADIO_SHARE=1 python app.py
+    share = os.getenv("GRADIO_SHARE", "").lower() in ("1", "true", "yes")
+
     print("Starting Inventory Agent System...")
-    print("Creating public share link...")
-    demo.launch(share=True)
+    if share:
+        print("Creating public share link (GRADIO_SHARE is set)...")
+    demo.launch(share=share)
