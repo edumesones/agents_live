@@ -1,6 +1,22 @@
+"""Seed catalogue for the demo store.
+
+This module is the single source of truth for the starting inventory: the
+Gradio app, the agent's reset action and the skill's reset script all call
+`create_inventory()` instead of keeping their own copy of the product list.
+
+Some products start at quantity 0 on purpose. They are what makes the
+out-of-stock and partial-fulfilment branches of the graph reachable in a demo
+without having to drain the stock by hand first.
+"""
+
+from pathlib import Path
+
 import pandas as pd
 
-products = [
+BASE_DIR = Path(__file__).resolve().parent
+INVENTORY_FILE = BASE_DIR / "inventory.xlsx"
+
+PRODUCTS = [
     # Beverages
     {"product_name": "Coca-Cola 500ml", "category": "Beverages", "price": 2.50, "quantity": 50},
     {"product_name": "Pepsi 500ml", "category": "Beverages", "price": 2.30, "quantity": 45},
@@ -32,7 +48,14 @@ products = [
     {"product_name": "Frozen Vegetables Mix", "category": "Frozen", "price": 3.00, "quantity": 25},
 ]
 
-df = pd.DataFrame(products)
-df.to_excel("inventory.xlsx", index=False)
-print("Created inventory.xlsx with 20 products")
-print(df.to_string())
+
+def create_inventory(path: Path = INVENTORY_FILE) -> Path:
+    """Write the seed catalogue to `path`, overwriting whatever is there."""
+    pd.DataFrame(PRODUCTS).to_excel(path, index=False)
+    return path
+
+
+if __name__ == "__main__":
+    written = create_inventory()
+    print(f"Created {written} with {len(PRODUCTS)} products")
+    print(pd.DataFrame(PRODUCTS).to_string())
