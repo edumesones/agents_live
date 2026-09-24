@@ -20,6 +20,27 @@ cannot drift away from the code.)*
 
 ---
 
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U["'I want 2 Coca-Colas and a yogurt'"] --> RL{"rate limit<br/>5 req/min"}
+    RL --> P["parse<br/>one LLM call → typed list"]
+    P --> C{"check stock<br/>fuzzy match ≥ 0.5"}
+    C -->|available| F["fulfil<br/>price maths · partial orders"]
+    C -->|missing| A["suggest alternatives"]
+    F --> X[("Excel inventory<br/>lock-guarded write")]
+    subgraph D ["deterministic Python — no model"]
+        C
+        F
+        A
+        X
+    end
+```
+
+One model call, at the door. Everything after it is deterministic.
+
 ## Design decisions
 
 These are the choices worth defending, and why they were made.
